@@ -30,3 +30,11 @@ class ReviewRequest(Request):
     decision: Decision
     samples: Annotated[list[Annotated[str, StringConstraints(min_length=1, max_length=120)]], Field(max_length=500)]
     note: Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=1000)]
+
+
+class TimingRequest(Request):
+    sample_id: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
+    revision: Annotated[int, Field(ge=1, le=10_000)]
+    measured_min: FiniteFloat
+    source: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=40)] = "late"
+    note: Annotated[str, StringConstraints(strip_whitespace=True, min_length=0, max_length=1000)] = ""

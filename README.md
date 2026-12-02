@@ -20,6 +20,8 @@
 | 换场估算单 | `POST /api/runs` 提交异步计算，`GET /api/runs/{id}` 读取状态、结果和指标 |
 | 开馆排班建议 | `GET /api/domain/changeover-dispatch/{run_id}` 提供下游结构化数据，`GET /api/runs/{id}/csv` 导出明细 |
 | 场馆交接单 | `POST /api/runs/{id}/review` 复核签发，`GET /api/runs/{id}/handoff.csv` 导出已签发项目 |
+| 到场计时台账 | `POST /api/timing-records` 收迟到/补录计时并触发估偏重算，`GET /api/timing-records` 查询 |
+| 估偏复盘 | `GET /api/domain/estimate-bias` 读取最新成功版本，`GET /api/bias-versions` 查询重算版本 |
 | 审计 | `GET /api/audit` 读取导入、计算、签发、退回记录 |
 
 ## 模型与输入
@@ -45,6 +47,16 @@
 运行参数 `buffer_minutes` 默认 8，范围 0–45。预测工时加缓冲，向上取整得到场馆需留出的窗口。
 
 数据不足或输入口径不成立时，任务返回 `failed` 及诊断信息。演示使用固定种子；可用数据版本 SHA-256、运行参数与依赖版本复现。
+
+## 签发后估偏复盘
+
+复核员签发后，到场补交的迟到或补录计时通过 `POST /api/timing-records` 登记，每次登记（含重复提交与连续补录）都生成一个新的异步重算版本，worker 按租约领取，失败最多重试 3 次。
+
+- **计时依据**：计时只增不改。同场次取最高修订号；同修订号出现不同实测值按缺测处理，同号同值取该值。重算报告的 `timing_basis` 保存整份台账快照与内容指纹。
+- **偏差口径**：偏差 = 实测工时 − 签发时估计，正值为低估、负值为高估。缺测用工时允许区间（5–300 分钟）分别构造偏差上下界；区间碰到零则该场及汇总都不判高估或低估。
+- **各馆等权**：先算馆内场均偏差，再对场馆取平均；缺测以区间参与平均，点值场均只统计有实测的场次。
+- **只复盘有估计的已签发场次**：转现场计时（`estimated_minutes` 为空）的签发样本不纳入。
+- **一次性切换**：重算期间 `GET /api/domain/estimate-bias` 照常返回上一成功版本（无成功版本时返回 `pending`），版本成功后偏差范围与计时依据随新版本原子切换；`recomputing` 标明是否有更新版本在算。历史版本可经 `GET /api/bias-versions/{version_no}` 回看。
 
 ## 启动
 
