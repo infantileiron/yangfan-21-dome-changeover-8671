@@ -1,0 +1,76 @@
+{
+  "title": "星泊巡展·移动天象馆换场排班",
+  "subtitle": "用往场换场计时估算下一站布场窗口，找出应提早进场和先做测时的场次。",
+  "team": "星泊巡展运营组 · 9 人，为学校、工艺馆和社区运行快装充气天象馆。",
+  "workflow": "运营组提前一天收各馆到货和开门时刻，布场员按记录更新穹顶、入口、地垫套件及搬运距离。旧表套用统一换场时长，班长再逐馆问进场条件和工时余量。",
+  "pain_points": [
+    "标准舱和双投大舱的整备工作量不同，统一工时把两类场次排在同一窗口。",
+    "场馆换用遮光长廊或双层护垫后，班长要从多份往场表中找可比工时。",
+    "首次套件或超远搬运可以拖延开馆，需要预先协商进场或现场测时。"
+  ],
+  "upstream": "接收闭馆到开馆间的进场约定、布场清单、距离和人员数，以及过去从搬运开始到交给现场检查员的计时。",
+  "downstream": "运营员取按开馆时间排列的交接单。现场组按最晚布场时刻安排人手，协调员联络需提早进场的场馆。",
+  "labels": {
+    "datasets": "换场计时批",
+    "runs": "换场估算单",
+    "results": "开馆排班建议",
+    "handoff": "场馆交接单",
+    "input": "场馆布场 CSV",
+    "action": "排班估算"
+  },
+  "algorithm": "Helmert 分类对比编码与岭回归",
+  "method": "按训练集中的穹顶包件、入口形式和地面铺设分别建立字典序类别。第 j 个 Helmert 列取前 j 类的相同负值与第 j+1 类的正值，使列向量零和且单位长度。搬运距离及人数使用训练集均值和标准差标准化，与类别对比共同输入 α=0.4 的岭回归。独立留出比较统一工时中位数基线。对新类别或超训练范围的待排数字保留时刻，转现场计时。预计工时与缓冲先相加并向上取整，再与开馆减进场的窗口相减。",
+  "seed_name": "星泊_跨馆布场窗口_2026-11-29.csv",
+  "scenario": [
+    "06:45 星泊装台班导出星泊_跨馆布场窗口_2026-11-29.csv。",
+    "06:50 运营员核对 108 条训练、30 条留出计时及 6 个待排场次。",
+    "06:55 调度员填入 8 分钟缓冲并提交计算。",
+    "07:00 复核员比较历史统一工时基线与模型留出误差。",
+    "07:08 核对 XB-P02 鹭浦工艺馆的布场不足，通知提前开门。",
+    "07:12 将 XB-P03 的七米联拼舱及 XB-P04 的超远搬运列入现场计时。",
+    "07:15 签发 XB-P01 石阶小学窗口，下载盖有复核员记录的 CSV。"
+  ],
+  "columns": [
+    {"key": "sample_id", "label": "场次编号", "type": "text"},
+    {"key": "split", "label": "记录用途", "type": "text", "choices": ["训练", "留出", "待排"]},
+    {"key": "venue", "label": "场馆", "type": "text"},
+    {"key": "canopy", "label": "穹顶包件", "type": "text"},
+    {"key": "entry", "label": "入口形式", "type": "text"},
+    {"key": "floor", "label": "地面铺设", "type": "text"},
+    {"key": "carry_m", "label": "搬运距离（米）", "type": "number", "min": 0, "max": 400},
+    {"key": "crew", "label": "布场人数", "type": "number", "min": 1, "max": 18},
+    {"key": "access_minute", "label": "进场分钟（自当天零点）", "type": "number", "min": 0, "max": 1438},
+    {"key": "doors_minute", "label": "开馆分钟（自当天零点）", "type": "number", "min": 1, "max": 1439},
+    {"key": "measured_min", "label": "实测换场工时（分钟）", "type": "number", "min": 5, "max": 300, "optional": true}
+  ],
+  "parameter": {
+    "key": "buffer_minutes", "label": "开馆前布场缓冲（分钟）", "default": 8,
+    "min": 0, "max": 45, "step": 1, "description": "预测工时加缓冲，向上取整得到场馆需留出的窗口。"
+  },
+  "result_columns": [
+    {"key": "sample_id", "label": "场次编号"},
+    {"key": "venue", "label": "场馆"},
+    {"key": "access_at", "label": "约定进场时刻"},
+    {"key": "doors_at", "label": "开馆时刻"},
+    {"key": "window_minutes", "label": "可布场（分钟）"},
+    {"key": "estimated_minutes", "label": "预计工时（分钟）"},
+    {"key": "required_minutes", "label": "需留窗口（分钟）"},
+    {"key": "slack_minutes", "label": "窗口余量（分钟）"},
+    {"key": "latest_setup_at", "label": "最晚开工时刻"},
+    {"key": "coverage_gap", "label": "需测时原因"},
+    {"key": "decision", "label": "进场建议"}
+  ],
+  "chart": {"key": "window_minutes", "label": "约定可布场时间（分钟）"},
+  "verification": {
+    "path": "/api/domain/changeover-dispatch/{run_id}",
+    "assertions": [
+      {"sample_id": "XB-P01", "key": "decision", "value": "按窗口排班"},
+      {"sample_id": "XB-P01", "key": "estimated_minutes", "min": 29, "max": 34},
+      {"sample_id": "XB-P02", "key": "decision", "value": "协商提早进场"},
+      {"sample_id": "XB-P02", "key": "slack_minutes", "min": -39, "max": -26},
+      {"sample_id": "XB-P03", "key": "coverage_gap", "value": "穹顶包件未见"},
+      {"sample_id": "XB-P03", "key": "estimated_minutes", "value": null},
+      {"sample_id": "XB-P04", "key": "coverage_gap", "value": "搬运距离超训练范围"}
+    ]
+  }
+}
